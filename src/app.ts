@@ -1,6 +1,8 @@
+import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { env } from './config/env.js';
+import { getAuth } from './lib/auth.js';
 
 export function createApp() {
   const app = express();
@@ -13,6 +15,11 @@ export function createApp() {
       allowedHeaders: ['Content-Type', 'Authorization'],
     })
   );
+
+  // Mount Better Auth handler BEFORE express.json() so request streams are intact.
+  // Express 5 wildcard syntax: /api/auth/{*splat}
+  const auth = getAuth();
+  app.all('/api/auth/{*splat}', toNodeHandler(auth));
 
   // NOTE: Stripe raw-body webhook route (/api/webhooks/stripe) will be mounted
   // BEFORE express.json() in Batch 3 per PROJECT_SPEC.md Section 4.4.

@@ -1,11 +1,13 @@
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
+import { initAuth } from './lib/auth.js';
 
 async function bootstrap() {
   await connectDatabase();
   console.log('[DB] Connected to MongoDB');
 
+  initAuth();
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     console.log(`[Server] Listening on http://localhost:${env.PORT}`);
