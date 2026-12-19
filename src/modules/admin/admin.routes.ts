@@ -18,6 +18,14 @@ import {
   postAdminRecyclingCenter,
 } from './admin-catalog.controller.js';
 
+import {
+  deleteAdminOperator,
+  getAdminOperator,
+  getAdminOperators,
+  patchAdminOperator,
+  postAdminOperator,
+} from './admin-operator.controller.js';
+
 export const adminRouter = Router();
 
 adminRouter.use(verifyJWT, requireRole('ADMIN'));
@@ -42,3 +50,10 @@ adminRouter.get('/recycling-centers/:id', getAdminRecyclingCenter);
 adminRouter.post('/recycling-centers', postAdminRecyclingCenter);
 adminRouter.patch('/recycling-centers/:id', patchAdminRecyclingCenter);
 adminRouter.delete('/recycling-centers/:id', deleteAdminRecyclingCenter);
+
+// Operators
+adminRouter.get('/operators', getAdminOperators);
+adminRouter.get('/operators/:id', getAdminOperator);
+adminRouter.post('/operators', postAdminOperator);
+adminRouter.patch('/operators/:id', patchAdminOperator);
+adminRouter.delete('/operators/:id', deleteAdminOperator);
