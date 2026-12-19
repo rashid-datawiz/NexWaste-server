@@ -26,6 +26,14 @@ import {
   postAdminOperator,
 } from './admin-operator.controller.js';
 
+import {
+  getAdminRequest,
+  getAdminRequests,
+  patchApproveAdminRequest,
+  patchReassignAdminRequest,
+  patchRejectAdminRequest,
+} from './admin-request.controller.js';
+
 export const adminRouter = Router();
 
 adminRouter.use(verifyJWT, requireRole('ADMIN'));
@@ -57,3 +65,10 @@ adminRouter.get('/operators/:id', getAdminOperator);
 adminRouter.post('/operators', postAdminOperator);
 adminRouter.patch('/operators/:id', patchAdminOperator);
 adminRouter.delete('/operators/:id', deleteAdminOperator);
+
+// Collection Requests
+adminRouter.get('/requests', getAdminRequests);
+adminRouter.get('/requests/:id', getAdminRequest);
+adminRouter.patch('/requests/:id/approve', patchApproveAdminRequest);
+adminRouter.patch('/requests/:id/reassign', patchReassignAdminRequest);
+adminRouter.patch('/requests/:id/reject', patchRejectAdminRequest);
