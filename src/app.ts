@@ -2,6 +2,7 @@ import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import { env } from './config/env.js';
 import { getAuth } from './lib/auth.js';
@@ -54,6 +55,15 @@ export function createApp() {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AppError) {
       sendError(res, err.statusCode, err.code, err.message, err.details);
+      return;
+    }
+
+    if (err instanceof multer.MulterError) {
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'Image exceeds the maximum allowed size of 5MB.'
+          : err.message;
+      sendError(res, 400, 'UPLOAD_VALIDATION_ERROR', message);
       return;
     }
 
