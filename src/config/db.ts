@@ -17,10 +17,6 @@ export async function disconnectDatabase(): Promise<void> {
   }
 }
 
-export function getMongoClient() {
-  return mongoose.connection.getClient();
-}
-
 export function getMongoDb() {
   return mongoose.connection.getClient().db();
 }

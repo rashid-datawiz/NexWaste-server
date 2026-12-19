@@ -43,3 +43,7 @@ export const PRE_COLLECTION_STATUSES: readonly RequestStatus[] = [
   'APPROVED',
   'SCHEDULED',
 ];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === 'string' && (USER_ROLES as readonly string[]).includes(value);
+}

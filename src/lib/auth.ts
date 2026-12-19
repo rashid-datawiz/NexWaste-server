@@ -1,25 +1,22 @@
 import { betterAuth } from 'better-auth';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import { jwt } from 'better-auth/plugins';
-import { env } from '../config/env.js';
 import { getMongoDb } from '../config/db.js';
-import { USER_ROLES, type UserRole } from '../constants/enums.js';
+import { env } from '../config/env.js';
+import { isUserRole, type UserRole } from '../constants/enums.js';
 import { UserModel } from '../models/User.model.js';
 
 type MongoDb = Parameters<typeof mongodbAdapter>[0];
-
-function isValidRole(value: unknown): value is UserRole {
-  return typeof value === 'string' && (USER_ROLES as readonly string[]).includes(value);
-}
 
 export function createAuth(db: MongoDb) {
   const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
   return betterAuth({
+    appName: 'NexWaste',
     baseURL: env.BETTER_AUTH_URL,
     basePath: '/api/auth',
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.CLIENT_URL, env.BETTER_AUTH_URL],
+    trustedOrigins: env.TRUSTED_ORIGINS,
     database: mongodbAdapter(db),
     emailAndPassword: {
       enabled: true,
@@ -45,10 +42,10 @@ export function createAuth(db: MongoDb) {
           input: true,
         },
         role: {
-          type: 'string',
+          type: ['CUSTOMER', 'OPERATOR', 'ADMIN'],
           required: false,
           defaultValue: 'CUSTOMER',
-          // Public registration & Better Auth profile update must NEVER accept role
+          // Roles are server-owned: clients cannot submit or change this field.
           input: false,
         },
         isActive: {
@@ -63,9 +60,8 @@ export function createAuth(db: MongoDb) {
       user: {
         create: {
           before: async (user) => {
-            // Defense-in-depth: ALL public signups (email/password & Google OAuth)
+            // Defense-in-depth: ALL public signups (Email/Password & Google OAuth)
             // are strictly forced to CUSTOMER and active.
-            // Admin/Operator roles are assigned server-side only (seed / Admin API).
             return {
               data: {
                 ...user,
@@ -78,7 +74,7 @@ export function createAuth(db: MongoDb) {
         },
         update: {
           before: async (user) => {
-            // Prevent users from ever changing their own role or active state via Better Auth
+            // Prevent users from changing their own role or active state via Better Auth.
             const sanitized = { ...user };
             delete sanitized.role;
             delete sanitized.isActive;
@@ -89,7 +85,7 @@ export function createAuth(db: MongoDb) {
       session: {
         create: {
           before: async (session) => {
-            // Block deactivated accounts from creating new sessions
+            // Block deactivated accounts from creating new sessions.
             const existingUser = await UserModel.findById(session.userId)
               .select('isActive')
               .lean();
@@ -108,7 +104,7 @@ export function createAuth(db: MongoDb) {
           audience: env.BETTER_AUTH_URL,
           expirationTime: '1d',
           definePayload: ({ user }) => {
-            const role: UserRole = isValidRole(user.role) ? user.role : 'CUSTOMER';
+            const role: UserRole = isUserRole(user.role) ? user.role : 'CUSTOMER';
             return {
               id: user.id,
               email: user.email,
@@ -139,8 +135,4 @@ export function getAuth(): AuthInstance {
     authInstance = createAuth(getMongoDb());
   }
   return authInstance;
-}
-
-export function resetAuthInstance(): void {
-  authInstance = null;
 }

@@ -8,8 +8,9 @@ import {
 } from 'jose';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
-import { USER_ROLES, type UserRole } from '../constants/enums.js';
+import { isUserRole, type UserRole } from '../constants/enums.js';
 import { getAuth } from '../lib/auth.js';
+import { sendError } from '../lib/http-error.js';
 import { UserModel } from '../models/User.model.js';
 import type { AuthenticatedUser } from '../types/express.d.ts';
 
@@ -19,10 +20,6 @@ const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 let cachedJwks: LocalJWKSet | null = null;
 let jwksCachedAt = 0;
-
-function isValidRole(value: unknown): value is UserRole {
-  return typeof value === 'string' && (USER_ROLES as readonly string[]).includes(value);
-}
 
 async function getJwks(forceRefresh = false): Promise<LocalJWKSet> {
   const now = Date.now();
@@ -36,11 +33,6 @@ async function getJwks(forceRefresh = false): Promise<LocalJWKSet> {
   return cachedJwks;
 }
 
-export function clearJwksCache(): void {
-  cachedJwks = null;
-  jwksCachedAt = 0;
-}
-
 async function verifyBearerToken(token: string): Promise<JWTPayload> {
   const verifyOptions = {
     issuer: env.BETTER_AUTH_URL,
@@ -52,7 +44,7 @@ async function verifyBearerToken(token: string): Promise<JWTPayload> {
     const { payload } = await jwtVerify(token, jwks, verifyOptions);
     return payload;
   } catch (error) {
-    // If key rotated or first key was minted after cache warm-up, refresh JWKS once.
+    // Refresh JWKS once if signing keys were newly minted or rotated.
     if (error instanceof joseErrors.JWKSNoMatchingKey) {
       const freshJwks = await getJwks(true);
       const { payload } = await jwtVerify(token, freshJwks, verifyOptions);
@@ -78,10 +70,12 @@ export async function verifyJWT(
   try {
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
-      res.status(401).json({
-        success: false,
-        message: 'Authentication required. Missing Bearer token.',
-      });
+      sendError(
+        res,
+        401,
+        'UNAUTHENTICATED',
+        'Authentication required. Missing Bearer token.'
+      );
       return;
     }
 
@@ -94,10 +88,7 @@ export async function verifyJWT(
           : null;
 
     if (!subject || !mongoose.Types.ObjectId.isValid(subject)) {
-      res.status(401).json({
-        success: false,
-        message: 'Invalid token subject.',
-      });
+      sendError(res, 401, 'INVALID_TOKEN', 'Invalid token subject.');
       return;
     }
 
@@ -106,22 +97,21 @@ export async function verifyJWT(
       .lean();
 
     if (!dbUser) {
-      res.status(401).json({
-        success: false,
-        message: 'User account not found.',
-      });
+      sendError(res, 401, 'UNAUTHENTICATED', 'User account not found.');
       return;
     }
 
     if (dbUser.isActive === false) {
-      res.status(403).json({
-        success: false,
-        message: 'Your account has been deactivated. Please contact an administrator.',
-      });
+      sendError(
+        res,
+        403,
+        'ACCOUNT_DEACTIVATED',
+        'Your account has been deactivated. Please contact an administrator.'
+      );
       return;
     }
 
-    const role: UserRole = isValidRole(dbUser.role) ? dbUser.role : 'CUSTOMER';
+    const role: UserRole = isUserRole(dbUser.role) ? dbUser.role : 'CUSTOMER';
 
     req.user = {
       id: String(dbUser._id),
@@ -136,10 +126,12 @@ export async function verifyJWT(
     next();
   } catch (error) {
     if (error instanceof joseErrors.JWTExpired) {
-      res.status(401).json({
-        success: false,
-        message: 'Authentication token has expired. Please sign in again.',
-      });
+      sendError(
+        res,
+        401,
+        'TOKEN_EXPIRED',
+        'Authentication token has expired. Please sign in again.'
+      );
       return;
     }
 
@@ -150,10 +142,7 @@ export async function verifyJWT(
       error instanceof joseErrors.JWSSignatureVerificationFailed ||
       error instanceof joseErrors.JWTClaimValidationFailed
     ) {
-      res.status(401).json({
-        success: false,
-        message: 'Invalid authentication token.',
-      });
+      sendError(res, 401, 'INVALID_TOKEN', 'Invalid authentication token.');
       return;
     }
 
@@ -164,18 +153,17 @@ export async function verifyJWT(
 export function requireRole(...allowedRoles: UserRole[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      res.status(401).json({
-        success: false,
-        message: 'Authentication required.',
-      });
+      sendError(res, 401, 'UNAUTHENTICATED', 'Authentication required.');
       return;
     }
 
     if (!allowedRoles.includes(req.user.role)) {
-      res.status(403).json({
-        success: false,
-        message: 'Access denied. You do not have permission to perform this action.',
-      });
+      sendError(
+        res,
+        403,
+        'FORBIDDEN',
+        'Access denied. You do not have permission to perform this action.'
+      );
       return;
     }
 

@@ -1,23 +1,33 @@
 import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import mongoose from 'mongoose';
+import { ZodError } from 'zod';
 import { env } from './config/env.js';
 import { getAuth } from './lib/auth.js';
+import { AppError, sendError } from './lib/http-error.js';
+import apiRouter from './routes/index.js';
 
 export function createApp() {
   const app = express();
 
   app.use(
     cors({
-      origin: env.CLIENT_URL,
+      origin: (origin, callback) => {
+        // Allow server-to-server / curl requests (no origin) and configured trusted origins.
+        if (!origin || env.TRUSTED_ORIGINS.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new AppError(403, 'CORS_FORBIDDEN', `Origin ${origin} is not allowed.`));
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     })
   );
 
-  // Mount Better Auth handler BEFORE express.json() so request streams are intact.
-  // Express 5 wildcard syntax: /api/auth/{*splat}
+  // Mount Better Auth BEFORE body parsers so raw streams remain intact.
   const auth = getAuth();
   app.all('/api/auth/{*splat}', toNodeHandler(auth));
 
@@ -35,19 +45,75 @@ export function createApp() {
     });
   });
 
+  app.use('/api', apiRouter);
+
   app.use((_req: Request, res: Response) => {
-    res.status(404).json({
-      success: false,
-      message: 'Route not found',
-    });
+    sendError(res, 404, 'NOT_FOUND', 'Route not found.');
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof AppError) {
+      sendError(res, err.statusCode, err.code, err.message, err.details);
+      return;
+    }
+
+    if (err instanceof ZodError) {
+      const details = err.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      }));
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        details[0]?.message ?? 'Invalid request payload.',
+        details
+      );
+      return;
+    }
+
+    if (err instanceof mongoose.Error.CastError) {
+      sendError(res, 400, 'INVALID_ID', `Invalid value for ${err.path}.`);
+      return;
+    }
+
+    if (err instanceof mongoose.Error.ValidationError) {
+      const messages = Object.values(err.errors).map((e) => e.message);
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        messages[0] ?? 'Database validation failed.',
+        messages
+      );
+      return;
+    }
+
+    if (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === 11000
+    ) {
+      const keyValue = (err as { keyValue?: Record<string, unknown> }).keyValue;
+      const field = keyValue ? Object.keys(keyValue)[0] : 'field';
+      sendError(
+        res,
+        409,
+        'DUPLICATE_KEY',
+        `A record with this ${field} already exists.`
+      );
+      return;
+    }
+
     console.error('[Server Error]', err);
-    res.status(500).json({
-      success: false,
-      message: env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
-    });
+    const message =
+      env.NODE_ENV === 'production'
+        ? 'Internal server error.'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error.';
+    sendError(res, 500, 'INTERNAL_SERVER_ERROR', message);
   });
 
   return app;

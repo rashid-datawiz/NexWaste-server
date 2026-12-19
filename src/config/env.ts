@@ -12,6 +12,7 @@ const envSchema = z.object({
     .string()
     .min(32, 'BETTER_AUTH_SECRET must be at least 32 characters long'),
   BETTER_AUTH_URL: z.string().url().default('http://localhost:5000'),
+  BETTER_AUTH_TRUSTED_ORIGINS: z.string().optional(),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),
@@ -20,6 +21,7 @@ const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -31,5 +33,24 @@ if (!parsed.success) {
   throw new Error(`Invalid environment variables:\n${formatted}`);
 }
 
-export const env = parsed.data;
+const rawEnv = parsed.data;
+
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      rawEnv.CLIENT_URL,
+      rawEnv.BETTER_AUTH_URL,
+      ...(rawEnv.BETTER_AUTH_TRUSTED_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ]
+  )
+);
+
+export const env = {
+  ...rawEnv,
+  TRUSTED_ORIGINS: trustedOrigins,
+};
+
 export type Env = typeof env;
