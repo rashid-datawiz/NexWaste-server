@@ -1,0 +1,47 @@
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { env } from './config/env.js';
+
+export function createApp() {
+  const app = express();
+
+  app.use(
+    cors({
+      origin: env.CLIENT_URL,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    })
+  );
+
+  // NOTE: Stripe raw-body webhook route (/api/webhooks/stripe) will be mounted
+  // BEFORE express.json() in Batch 3 per PROJECT_SPEC.md Section 4.4.
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.status(200).json({
+      success: true,
+      message: 'NexWaste API is running',
+      environment: env.NODE_ENV,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({
+      success: false,
+      message: 'Route not found',
+    });
+  });
+
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[Server Error]', err);
+    res.status(500).json({
+      success: false,
+      message: env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
+    });
+  });
+
+  return app;
+}
