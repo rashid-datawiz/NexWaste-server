@@ -18,6 +18,7 @@ import {
   postAdminRecyclingCenter,
 } from './admin-catalog.controller.js';
 
+import { getAdminDashboardHandler } from './admin-dashboard.controller.js';
 import {
   deleteAdminOperator,
   getAdminOperator,
@@ -37,6 +38,9 @@ import {
 export const adminRouter = Router();
 
 adminRouter.use(verifyJWT, requireRole('ADMIN'));
+
+// Dashboard Summary & Challenge 3 Analytics
+adminRouter.get('/dashboard', getAdminDashboardHandler);
 
 // Waste Categories
 adminRouter.get('/categories', getAdminCategories);
