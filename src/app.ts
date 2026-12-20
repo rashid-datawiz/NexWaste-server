@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { env } from './config/env.js';
 import { getAuth } from './lib/auth.js';
 import { AppError, sendError } from './lib/http-error.js';
+import { postStripeWebhook } from './modules/payment/payment.controller.js';
 import apiRouter from './routes/index.js';
 
 export function createApp() {
@@ -32,8 +33,13 @@ export function createApp() {
   const auth = getAuth();
   app.all('/api/auth/{*splat}', toNodeHandler(auth));
 
-  // NOTE: Stripe raw-body webhook route (/api/webhooks/stripe) will be mounted
-  // BEFORE express.json() in Batch 3 per PROJECT_SPEC.md Section 4.4.
+  // Mount Stripe raw-body webhook BEFORE express.json() per PROJECT_SPEC.md Section 4.4.
+  app.post(
+    '/api/webhooks/stripe',
+    express.raw({ type: 'application/json' }),
+    postStripeWebhook
+  );
+
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
 
