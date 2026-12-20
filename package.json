@@ -15,6 +15,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "better-auth": "^1.7.31",
     "cloudinary": "^2.12.0",
     "cors": "^2.8.6",
