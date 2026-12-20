@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { adminRouter } from '../modules/admin/admin.routes.js';
+import { customerRouter } from '../modules/customer/customer.routes.js';
 import { notificationRouter } from '../modules/notification/notification.routes.js';
 import { publicRouter } from '../modules/public/public.routes.js';
 import { uploadRouter } from '../modules/upload/upload.routes.js';
@@ -11,6 +12,7 @@ apiRouter.use('/public', publicRouter);
 apiRouter.use('/users', userRouter);
 apiRouter.use('/notifications', notificationRouter);
 apiRouter.use('/upload', uploadRouter);
+apiRouter.use('/customer', customerRouter);
 apiRouter.use('/admin', adminRouter);
 
 export default apiRouter;
