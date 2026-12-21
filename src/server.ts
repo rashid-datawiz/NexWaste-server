@@ -13,6 +13,17 @@ async function bootstrap() {
     console.log(`[Server] Listening on http://localhost:${env.PORT}`);
   });
 
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EADDRINUSE') {
+      console.error(
+        `[Server] Port ${env.PORT} is already in use by another process (e.g., macOS AirPlay Receiver uses port 5000). Set PORT=5001 in server/.env or free the port.`
+      );
+    } else {
+      console.error('[Server] Listen error:', error);
+    }
+    process.exit(1);
+  });
+
   const shutdown = async (signal: string) => {
     console.log(`[Server] Received ${signal}. Shutting down gracefully...`);
     server.close(async () => {
