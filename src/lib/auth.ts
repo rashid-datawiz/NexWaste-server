@@ -18,6 +18,17 @@ export function createAuth(db: MongoDb) {
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: env.TRUSTED_ORIGINS,
     database: mongodbAdapter(db),
+    ...(env.NODE_ENV === 'production'
+      ? {
+          advanced: {
+            defaultCookieAttributes: {
+              sameSite: 'none',
+              secure: true,
+              httpOnly: true,
+            },
+          },
+        }
+      : {}),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,
